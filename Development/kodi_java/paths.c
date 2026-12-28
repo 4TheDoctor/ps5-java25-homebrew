@@ -26,6 +26,24 @@ const char *kodi_java_path(const char *path, char *out, size_t size)
     return strcat(out, path + 5);
 }
 
+/* The other way round, for the options Kodi gives Java. Returns 0 when the text does not fit. */
+int kodi_java_option(const char *text, char *out, size_t size)
+{
+    const size_t folder = strlen(app_folder);
+    size_t used = 0;
+    while (*text) {
+        const int here = !strncmp(text, app_folder, folder) && (text[folder] == '/' || !text[folder]);
+        const char *piece = here ? "/app0" : text;
+        const size_t length = here ? 5 : 1;
+        if (used + length + 1 > size) return 0;
+        memcpy(out + used, piece, length);
+        used += length;
+        text += here ? folder : 1;
+    }
+    out[used] = 0;
+    return 1;
+}
+
 #define REAL char real[1024]; path = kodi_java_path(path, real, sizeof(real))
 
 int __real_open(const char *, int, ...);

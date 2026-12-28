@@ -10,6 +10,7 @@
 
 extern "C" void kodi_java_set_app_folder(const char *folder);
 extern "C" const char *kodi_java_path(const char *path, char *out, size_t size);
+extern "C" int kodi_java_option(const char *text, char *out, size_t size);
 extern "C" void *__dlsym(void *handle, const char *name);
 
 using Initializer = void (*)();
@@ -59,9 +60,12 @@ void aborted() { say("Java stopped because of an internal error"); }
 jint create(JavaVM **vm, void **env, void *raw) {
     const auto *given = static_cast<const JavaVMInitArgs *>(raw);
     static JavaVMOption options[kMostOptions];
-    static char lines[kMostOptions][256];
+    static char lines[kMostOptions][1024];
     int n = 0;
-    for (; n < given->nOptions && n < kMostOptions - 3; ++n) options[n] = given->options[n];
+    for (; n < given->nOptions && n < kMostOptions - 3; ++n) {
+        options[n] = given->options[n];
+        if (kodi_java_option(options[n].optionString, lines[n], sizeof(lines[n]))) options[n].optionString = lines[n];
+    }
     options[n++] = {const_cast<char *>("vfprintf"), reinterpret_cast<void *>(&print)};
     options[n++] = {const_cast<char *>("exit"), reinterpret_cast<void *>(&ended)};
     options[n++] = {const_cast<char *>("abort"), reinterpret_cast<void *>(&aborted)};

@@ -28,6 +28,14 @@ int main(void)
     assert(!strcmp(seen, "/mnt/sandbox/pfsmnt/PPSA99420-app0/assets/java17"));
     assert(!strcmp(__wrap_realpath("/data/x", out), "/data/x"));
     assert(kodi_java_path(NULL, out, sizeof(out)) == NULL);
+    /* Options written with the real folder reach Java with the name it knows. */
+    kodi_java_option("--patch-module=java.base=/mnt/sandbox/pfsmnt/PPSA99420-app0/a.jar:"
+                     "/mnt/sandbox/pfsmnt/PPSA99420-app0/b.jar", out, sizeof(out));
+    assert(!strcmp(out, "--patch-module=java.base=/app0/a.jar:/app0/b.jar"));
+    kodi_java_option("-Xrs", out, sizeof(out)); assert(!strcmp(out, "-Xrs"));
+    kodi_java_option("-Dx=/mnt/sandbox/pfsmnt/PPSA99420-app0x/a", out, sizeof(out));
+    assert(!strcmp(out, "-Dx=/mnt/sandbox/pfsmnt/PPSA99420-app0x/a"));
+    assert(!kodi_java_option("0123456789", out, 5));
     puts("paths ok");
     return 0;
 }

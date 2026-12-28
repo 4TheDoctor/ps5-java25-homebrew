@@ -1,0 +1,13 @@
+-Xint
+-XX:UseAVX=0
+-XX:UseSSE=2
+-XX:+UseSerialGC
+-XX:ActiveProcessorCount=2
+-XX:-UseCompressedOops
+-XX:-UseCompressedClassPointers
+-XX:-UsePerfData
+-Xshare:off
+-XX:-CreateCoredumpOnCrash
+-Duser.timezone=UTC
+-Djava.io.tmpdir=/data/homebrew/kodi-psmc/.kodi/temp
+-Duser.home=/data/homebrew/kodi-psmc
