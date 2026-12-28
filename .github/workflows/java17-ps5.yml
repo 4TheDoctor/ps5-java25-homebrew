@@ -112,7 +112,18 @@ jobs:
 
       - name: Package the startup test
         run: |
-          python3 tools/package_java_lts_probe.py --major 17 --llvm-home "$LLVM_HOME" --lld "$LLD" --boot-jdk "$JAVA_HOME"
+          # The VM can report its thread stacks to the app; this one has no use for them.
+          mkdir -p build
+          echo 'void ps5_lts_observe_worker_stack(const void *top, unsigned long size) { (void)top; (void)size; }' \
+            > build/optional-hooks.c
+          "$LLVM_HOME/bin/clang" -target x86_64-sie-ps5 -O2 -fvisibility-nodllstorageclass=default \
+            -fno-stack-protector -c build/optional-hooks.c -o build/optional-hooks.o
+          if ! python3 tools/package_java_lts_probe.py --major 17 --llvm-home "$LLVM_HOME" --lld "$LLD" \
+              --boot-jdk "$JAVA_HOME" --link-object build/optional-hooks.o; then
+            echo "Symbols the app still expects from the console:"
+            "$LLVM_HOME/bin/llvm-nm" -D --undefined-only build/native/llvm-pie.elf || true
+            exit 1
+          fi
           shasum -a 256 dist/PPSA99876.zip
 
       - name: Upload the startup test
