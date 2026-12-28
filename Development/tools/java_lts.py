@@ -21,6 +21,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Without default.policy, the first permission check of a disc's menu fails.
+GENERATED_DATA = ('tzdb.dat', 'security/cacerts', 'security/default.policy')
+
 def sha(path):
     digest = hashlib.sha256()
     with Path(path).open('rb') as stream:
@@ -165,7 +168,7 @@ def build_image(source, output, boot, major, env, modules=("java.base",)):
         subprocess.run([str(boot / 'bin/jlink'), '--module-path', str(temporary), '--add-modules', ','.join(modules),
                         '--compress=2', '--no-header-files', '--no-man-pages', '--output', str(staged)], check=True)
         libs = build / 'support/modules_libs/java.base'
-        for name in ('tzdb.dat', 'security/cacerts'):
+        for name in GENERATED_DATA:
             target = staged / 'lib' / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(libs / name, target)
@@ -182,7 +185,7 @@ def build_image(source, output, boot, major, env, modules=("java.base",)):
         staged.rename(image)
     record = {'major': major, 'classImageSha256': sha(image / 'lib/modules'),
               'classImageBytes': (image / 'lib/modules').stat().st_size,
-              'targetGeneratedData': {name: sha(image / 'lib' / name) for name in ('tzdb.dat', 'security/cacerts')},
+              'targetGeneratedData': {name: sha(image / 'lib' / name) for name in GENERATED_DATA},
               'jmodTransportTag': 'linux-amd64; classes/config only, no Linux native artifacts',
               'targetClassReadBack': ['Object', 'Runtime', 'StrictMath'], 'modules': list(modules),
               'nativeLibrariesIncluded': False, 'console': 'NOT RUN; native packaging/startup integration pending'}

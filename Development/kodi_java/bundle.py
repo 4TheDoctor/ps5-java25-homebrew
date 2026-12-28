@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 
 HERE = Path(__file__).resolve().parent
-NEEDED = ['lib/modules', 'lib/server/libjvm.so', 'lib/security/cacerts', 'conf/security/java.security']
+NEEDED = ['lib/modules', 'lib/server/libjvm.so', 'lib/security/cacerts', 'lib/security/default.policy', 'conf/security/java.security']
 
 
 def main():
