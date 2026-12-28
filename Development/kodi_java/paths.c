@@ -13,10 +13,6 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-#ifndef HOST_TEST
-void kodi_java_note(const char *text, int error);
-#endif
-
 static char app_folder[512] = "/app0";
 
 void kodi_java_set_app_folder(const char *folder)
@@ -60,7 +56,6 @@ int __real_access(const char *, int);
 int __real_statvfs(const char *, struct statvfs *);
 FILE *__real_fopen(const char *, const char *);
 DIR *__real_opendir(const char *);
-char *__real_realpath(const char *, char *);
 
 static int mode_of(int flags, va_list list) { return flags & O_CREAT ? va_arg(list, int) : 0; }
 
@@ -88,38 +83,33 @@ int __wrap_access(const char *path, int mode) { REAL; return __real_access(path,
 int __wrap_statvfs(const char *path, struct statvfs *out) { REAL; return __real_statvfs(path, out); }
 FILE *__wrap_fopen(const char *path, const char *mode) { REAL; return __real_fopen(path, mode); }
 DIR *__wrap_opendir(const char *path) { REAL; return __real_opendir(path); }
-/* The console may refuse to follow a path that is there. Without it, Java opens no jar. */
-static char *as_it_is(const char *asked, const char *path, char *out)
-{
-    const int error = errno;
-    struct stat info;
-    if (*asked != '/' || strlen(asked) >= 1024 || strstr(asked, "/.") || strstr(asked, "//")) {
-        errno = error;
-        return NULL;
-    }
-    if (__real_stat(path, &info)) {
-        if (errno != ENOENT && errno != ENOTDIR) errno = error;
-        return NULL;
-    }
-    static int said;
-    if (!said++) kodi_java_note("realpath refused, using paths as they are", error);
-    return out ? strcpy(out, asked) : strdup(asked);
-}
 
-/* The answer goes back with the name Java knows, because it compares it with its own folders. */
+/* The console's realpath() refuses every path inside the sandbox, and outside it crashes on a symbolic link
+ * (/dev/urandom is one), because it calls a function that the console does not have. This one tidies the
+ * path and checks that it is there. It does not follow links; the app's folder and the discs have none. */
 char *__wrap_realpath(const char *path, char *out)
 {
-    const char *asked = path;
-    REAL;
-    char *result = __real_realpath(path, out);
-    if (!result && errno != ENOENT) return as_it_is(asked, path, out);
-    if (result && path != asked && strlen(result) >= strlen(app_folder) &&
-        !strncmp(result, app_folder, strlen(app_folder))) {
-        const size_t folder = strlen(app_folder);
-        if (folder >= 5) {
-            memmove(result + 5, result + folder, strlen(result + folder) + 1);
-            memcpy(result, "/app0", 5);
+    char tidy[1024];
+    size_t used = 0;
+    struct stat info;
+    if (!path) { errno = EINVAL; return NULL; }
+    if (!*path) { errno = ENOENT; return NULL; }
+    if (*path != '/') used = strlen(strcpy(tidy, "/app0")); /* where getcwd() says Java is */
+    while (*path) {
+        const size_t length = strcspn(path, "/");
+        if (length == 2 && !strncmp(path, "..", 2)) {
+            while (used && tidy[--used] != '/') {}
+        } else if (length && !(length == 1 && *path == '.')) {
+            if (used + length + 2 > sizeof(tidy)) { errno = ENAMETOOLONG; return NULL; }
+            tidy[used++] = '/';
+            memcpy(tidy + used, path, length);
+            used += length;
         }
+        path += length;
+        path += *path == '/';
     }
-    return result;
+    if (!used) tidy[used++] = '/';
+    tidy[used] = 0;
+    if (__wrap_stat(tidy, &info)) return NULL;
+    return out ? strcpy(out, tidy) : strdup(tidy);
 }

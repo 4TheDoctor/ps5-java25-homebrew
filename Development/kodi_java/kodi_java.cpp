@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dlfcn.h>
 #include <pthread.h>
 
 extern "C" void kodi_java_set_app_folder(const char *folder);
@@ -16,7 +17,9 @@ extern "C" int kodi_java_option(const char *text, char *out, size_t size);
 extern "C" void *__dlsym(void *handle, const char *name);
 
 using Initializer = void (*)();
+#ifndef __jvm_init_array_end /* a host test has its own */
 extern "C" Initializer __jvm_init_array_start[], __jvm_init_array_end[];
+#endif
 
 namespace {
 constexpr int kMostOptions = 128;
@@ -64,13 +67,14 @@ jint create(JavaVM **vm, void **env, void *raw) {
     static JavaVMOption options[kMostOptions];
     static char lines[kMostOptions][1024];
     int n = 0;
-    for (; n < given->nOptions && n < kMostOptions - 3; ++n) {
-        options[n] = given->options[n];
-        if (kodi_java_option(options[n].optionString, lines[n], sizeof(lines[n]))) options[n].optionString = lines[n];
-    }
+    /* First, so that Java can say what is wrong with any of the others. */
     options[n++] = {const_cast<char *>("vfprintf"), reinterpret_cast<void *>(&print)};
     options[n++] = {const_cast<char *>("exit"), reinterpret_cast<void *>(&ended)};
     options[n++] = {const_cast<char *>("abort"), reinterpret_cast<void *>(&aborted)};
+    for (int i = 0; i < given->nOptions && n < kMostOptions; ++i, ++n) {
+        options[n] = given->options[i];
+        if (kodi_java_option(options[n].optionString, lines[n], sizeof(lines[n]))) options[n].optionString = lines[n];
+    }
     /* The last value given for an option is the one Java uses, so the file wins. */
     char path[1024];
     if (FILE *f = std::fopen(kodi_java_path(kOptions, path, sizeof(path)), "r")) {
@@ -92,6 +96,10 @@ jint create(JavaVM **vm, void **env, void *raw) {
     kodi_java_memory("before Java", say);
     const jint result = JNI_CreateJavaVM(vm, env, &args);
     kodi_java_memory("with Java", say);
+    if (result != JNI_OK) {
+        std::snprintf(path, sizeof(path), "Java did not start: code %d, %d options", static_cast<int>(result), n);
+        say(path);
+    }
     return result;
 }
 } // namespace
@@ -109,5 +117,5 @@ extern "C" __attribute__((visibility("default")))
 void *kodi_java_symbol(const char *name) {
     if (!std::strcmp(name, "JNI_CreateJavaVM")) return reinterpret_cast<void *>(&create);
     if (!std::strcmp(name, "JNI_GetCreatedJavaVMs")) return reinterpret_cast<void *>(&JNI_GetCreatedJavaVMs);
-    return __dlsym(nullptr, name);
+    return __dlsym(RTLD_DEFAULT, name);
 }
