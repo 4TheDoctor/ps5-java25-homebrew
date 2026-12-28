@@ -47,6 +47,12 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends clang-22 lld-22 llvm-22 autoconf make zip unzip zlib1g-dev
           sudo ln -sf /usr/bin/make /usr/local/bin/gmake
+          # On Linux, OpenJDK looks for its host compiler as "cc" and "CC", and this build requires clang.
+          mkdir -p "$HOME/host-clang"
+          printf '#!/bin/sh\nexec /usr/bin/clang "$@"\n' > "$HOME/host-clang/cc"
+          printf '#!/bin/sh\nexec /usr/bin/clang++ "$@"\n' > "$HOME/host-clang/CC"
+          chmod +x "$HOME"/host-clang/*
+          echo "$HOME/host-clang" >> "$GITHUB_PATH"
           python3 -m pip install --quiet pillow
           llvm=/usr/lib/llvm-22
           {
