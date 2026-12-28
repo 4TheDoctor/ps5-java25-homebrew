@@ -1,0 +1,136 @@
+name: Java 17 for PS5
+
+on:
+  push:
+    branches: [kodi-java]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  java17:
+    name: Build Java 17 and its startup test
+    runs-on: macos-15
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+        working-directory: Development
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      GIT_TERMINAL_PROMPT: '0'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install build tools
+        run: |
+          brew install llvm@22 lld@22 autoconf make
+          python3 -m pip install --quiet pillow
+          llvm="$(brew --prefix llvm@22)"
+          lld="$(brew --prefix lld@22)/bin/ld.lld"
+          # The SDK's linker wrapper looks for ld.lld next to the LLVM tools.
+          [[ -e "$llvm/bin/ld.lld" ]] || ln -s "$lld" "$llvm/bin/ld.lld"
+          {
+            echo "LLVM_HOME=$llvm"
+            echo "LLVM_CONFIG=$llvm/bin/llvm-config"
+            echo "LLD=$lld"
+          } >> "$GITHUB_ENV"
+          "$llvm/bin/clang" --version
+          "$lld" --version
+          gmake --version | head -n 1
+          sysctl -n hw.ncpu hw.memsize
+          df -h .
+
+      # Holds the SDK, the patched OpenJDK source and everything compiled from it.
+      - name: Restore compiled Java
+        id: java
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Development/.tools
+            Development/build/java-lts/17
+          key: java17-ps5-v1-${{ hashFiles('Development/java25/lts/upstream.json', 'Development/java25/lts/17/patches/*', 'Development/tools/java_lts.py', 'Development/tools/java25_cc.py') }}
+
+      - name: Prepare the PS5 SDK and packaging tools
+        run: python3 tools/package_native.py --source java25/probe/main.cpp --param java25/probe/param.json
+
+      - name: Build Java 17
+        if: ${{ steps.java.outputs.cache-hit != 'true' }}
+        run: python3 tools/java_lts.py --major 17 --llvm-home "$LLVM_HOME" --fetch-deps --build --image
+
+      # Saved here, so a later failure does not cost the compilation.
+      - name: Save compiled Java
+        if: ${{ steps.java.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Development/.tools
+            Development/build/java-lts/17
+          key: ${{ steps.java.outputs.cache-primary-key }}
+
+      - name: Package the startup test
+        run: |
+          boot="$(echo "$PWD"/.tools/java17/boot/jdk-17*/Contents/Home)"
+          python3 tools/package_java_lts_probe.py --major 17 --llvm-home "$LLVM_HOME" --lld "$LLD" --boot-jdk "$boot"
+          shasum -a 256 dist/PPSA99876.zip
+
+      - name: Upload the startup test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java17-startup-test
+          if-no-files-found: error
+          path: |
+            Development/dist/PPSA99876.zip
+            Development/build/java-lts/startup17/package-audit.json
+            Development/build/java-lts/startup17/*-symbols.elf
+
+      # The menus draw through java.desktop: check early that its classes build too.
+      - name: Build the class image with java.desktop
+        id: desktop
+        continue-on-error: true
+        run: |
+          python3 tools/java_lts.py --major 17 --llvm-home "$LLVM_HOME" --fetch-deps --image \
+            --modules java.base,java.logging,java.xml,java.prefs,java.datatransfer,java.desktop \
+            --output-dir build/java-lts/17-desktop
+
+      - name: Upload the class image with java.desktop
+        if: ${{ steps.desktop.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java17-desktop-image
+          path: |
+            Development/build/java-lts/17-desktop/boot-image
+            Development/build/java-lts/17-desktop/image-audit.json
+
+      - name: Show the end of the logs
+        if: ${{ failure() || steps.desktop.outcome == 'failure' }}
+        run: |
+          for log in build/java-lts/*/*.log .tools/java17/openjdk/build/ps5-bootstrap/make-support/failure-logs/*; do
+            [[ -f "$log" ]] || continue
+            echo "::group::$log"
+            tail -n 120 "$log"
+            echo "::endgroup::"
+          done
+
+      - name: Upload logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java17-logs
+          if-no-files-found: ignore
+          path: |
+            Development/build/java-lts/*/*.log
+            Development/build/java-lts/*/*.json
+            Development/.tools/java17/openjdk/build/ps5-bootstrap/make-support/failure-logs
