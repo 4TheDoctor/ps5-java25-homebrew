@@ -1,4 +1,4 @@
-name: Java 17 for PS5
+name: Java 17 for PS5 and the Blu-ray menu test
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   java17:
-    name: Build Java 17 and its startup test
+    name: Build Java 17 and the Blu-ray menu test
     # The maintainer builds on macOS; GitHub's Linux machines start at once, its Macs queue.
     runs-on: ubuntu-24.04
     timeout-minutes: 350
@@ -74,7 +74,9 @@ jobs:
           path: |
             Development/.tools
             Development/build/java-lts/17
-          key: java17-ps5-linux-v1-${{ hashFiles('Development/java25/lts/upstream.json', 'Development/java25/lts/17/patches/*', 'Development/tools/java_lts.py', 'Development/tools/java25_cc.py') }}
+          # The Java of run 52355353836: nothing it is compiled from has changed since. Only the list of
+          # allowed class modules in java_lts.py did, which would otherwise rebuild it all.
+          key: java17-ps5-linux-v1-378a7877179f89e5089ab6814e49329f9286febac8d1445222191080101d2d39
 
       # package_native.py clones this from an account that no longer exists. Another copy holds the
       # same commit; the tool still checks that the revision is the one it pins.
@@ -110,52 +112,47 @@ jobs:
             Development/build/java-lts/17
           key: ${{ steps.java.outputs.cache-primary-key }}
 
-      - name: Package the startup test
+      # The menus draw through java.desktop, and their classes talk to each other through java.rmi.
+      - name: Build the class image
         run: |
-          # The VM can report its thread stacks to the app; this one has no use for them.
-          mkdir -p build
-          echo 'void ps5_lts_observe_worker_stack(const void *top, unsigned long size) { (void)top; (void)size; }' \
-            > build/optional-hooks.c
-          "$LLVM_HOME/bin/clang" -target x86_64-sie-ps5 -O2 -fvisibility-nodllstorageclass=default \
-            -fno-stack-protector -c build/optional-hooks.c -o build/optional-hooks.o
-          if ! python3 tools/package_java_lts_probe.py --major 17 --llvm-home "$LLVM_HOME" --lld "$LLD" \
-              --boot-jdk "$JAVA_HOME" --link-object build/optional-hooks.o; then
+          python3 tools/java_lts.py --major 17 --llvm-home "$LLVM_HOME" --boot-jdk "$JAVA_HOME" --image \
+            --modules java.base,java.logging,java.xml,java.prefs,java.datatransfer,java.desktop,java.rmi \
+            --output-dir build/java-lts/17-desktop
+
+      - name: Fetch libbluray and FreeType
+        run: |
+          git init -q .tools/libbluray
+          git -C .tools/libbluray fetch -q --depth 1 https://code.videolan.org/videolan/libbluray.git \
+            9a9f9c7c10c911dcf5bb95548947b5047c72159d # 1.5.2
+          git -C .tools/libbluray checkout -q --detach FETCH_HEAD
+          patch -d .tools/libbluray -p1 < bdmenu/libbluray-host-options.patch
+          curl -fsSL --retry 3 -o build/freetype.tar.xz https://mirrors.kodi.tv/build-deps/sources/freetype-2.14.2.tar.xz
+          echo "cf4716510e8edc1344b105359b80ee212d687147ebea1cf410cd8e57eb66380029042f9ad2bf0df184cbb669a63dc36089c0f068fbe1af086038a5bb7fd3ea40  build/freetype.tar.xz" | sha512sum --check
+          mkdir -p .tools/freetype
+          tar -xJf build/freetype.tar.xz -C .tools/freetype --strip-components 1
+
+      - name: Package the Blu-ray menu test
+        run: |
+          if ! python3 bdmenu/build_ps5.py --llvm-home "$LLVM_HOME" --lld "$LLD" --boot-jdk "$JAVA_HOME" \
+              --bluray .tools/libbluray --freetype .tools/freetype --image-dir build/java-lts/17-desktop/boot-image; then
             echo "Symbols the app still expects from the console:"
             "$LLVM_HOME/bin/llvm-nm" -D --undefined-only build/native/llvm-pie.elf || true
             exit 1
           fi
           shasum -a 256 dist/PPSA99876.zip
 
-      - name: Upload the startup test
+      - name: Upload the Blu-ray menu test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: java17-startup-test
+          name: java17-bdmenu-test
           if-no-files-found: error
           path: |
             Development/dist/PPSA99876.zip
-            Development/build/java-lts/startup17/package-audit.json
-            Development/build/java-lts/startup17/*-symbols.elf
-
-      # The menus draw through java.desktop: check early that its classes build too.
-      - name: Build the class image with java.desktop
-        id: desktop
-        continue-on-error: true
-        run: |
-          python3 tools/java_lts.py --major 17 --llvm-home "$LLVM_HOME" --boot-jdk "$JAVA_HOME" --image \
-            --modules java.base,java.logging,java.xml,java.prefs,java.datatransfer,java.desktop \
-            --output-dir build/java-lts/17-desktop
-
-      - name: Upload the class image with java.desktop
-        if: ${{ steps.desktop.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: java17-desktop-image
-          path: |
-            Development/build/java-lts/17-desktop/boot-image
-            Development/build/java-lts/17-desktop/image-audit.json
+            Development/build/bdmenu/package/package-audit.json
+            Development/build/bdmenu/package/*-symbols.elf
 
       - name: Show the end of the logs
-        if: ${{ failure() || steps.desktop.outcome == 'failure' }}
+        if: ${{ failure() }}
         run: |
           for log in build/java-lts/*/*.log .tools/java17/openjdk/build/ps5-bootstrap/make-support/failure-logs/*; do
             [[ -f "$log" ]] || continue

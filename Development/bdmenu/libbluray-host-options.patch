@@ -1,0 +1,15 @@
+--- a/src/libbluray/bdj/bdj.c
++++ b/src/libbluray/bdj/bdj.c
+@@ -935,6 +935,12 @@
+     option[n++].optionString = str_dup   ("-XfullShutdown");
+ #endif
+ 
++#ifdef BDJ_HOST_OPTIONS
++    /* The application adds what its own Java needs. Strings are freed below. */
++    extern int bdj_host_options(JavaVMOption *option, int max);
++    n += bdj_host_options(option + n, 16);
++#endif
++
+ #ifdef _WIN32
+ # define CLASSPATH_FORMAT_P "%s;%s"
+ #else
