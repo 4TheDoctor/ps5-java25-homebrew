@@ -96,7 +96,7 @@ def main():
     natives = desktop_natives(llvm, a.lld, work / 'desktop')
     run(sys.executable, ROOT / 'tools/package_java_lts_probe.py', '--major', '17', '--llvm-home', llvm, '--lld', a.lld,
         '--boot-jdk', a.boot_jdk, '--work-dir', work / 'package', '--image-dir', a.image_dir, '--probe-dir', HERE / 'ps5',
-        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--link-object', joined,
+        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined,
         *[v for name, obj in natives.items() for v in ('--library', name + '=' + str(obj))], cwd=ROOT)
     print(json.dumps({'package': 'dist/PPSA99876.zip'}))
 

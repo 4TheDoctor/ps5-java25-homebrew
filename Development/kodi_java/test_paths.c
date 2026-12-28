@@ -1,0 +1,33 @@
+/* cc -Wl,... is not needed here: the real calls are replaced by ones that remember the path. */
+#include <assert.h>
+#include <stdlib.h>
+#include "paths.c"
+static char seen[1024];
+int __real_open(const char *p, int f, ...) { (void)f; strcpy(seen, p); return 3; }
+int __real__open(const char *p, int f, ...) { (void)f; strcpy(seen, p); return 3; }
+int __real_stat(const char *p, struct stat *s) { (void)s; strcpy(seen, p); return 0; }
+int __real_lstat(const char *p, struct stat *s) { (void)s; strcpy(seen, p); return 0; }
+int __real_access(const char *p, int m) { (void)m; strcpy(seen, p); return 0; }
+int __real_statvfs(const char *p, struct statvfs *s) { (void)s; strcpy(seen, p); return 0; }
+FILE *__real_fopen(const char *p, const char *m) { (void)m; strcpy(seen, p); return NULL; }
+DIR *__real_opendir(const char *p) { strcpy(seen, p); return NULL; }
+char *__real_realpath(const char *p, char *o) { strcpy(seen, p); if (!o) o = malloc(1024); return strcpy(o, p); }
+int main(void)
+{
+    char out[1024];
+    struct stat s;
+    /* Before Kodi says where the app is, nothing changes. */
+    __wrap_stat("/app0/a", &s); assert(!strcmp(seen, "/app0/a"));
+    kodi_java_set_app_folder("/mnt/sandbox/pfsmnt/PPSA99420-app0");
+    __wrap_open("/app0/assets/java17/lib/modules", O_RDONLY);
+    assert(!strcmp(seen, "/mnt/sandbox/pfsmnt/PPSA99420-app0/assets/java17/lib/modules"));
+    __wrap_opendir("/app0"); assert(!strcmp(seen, "/mnt/sandbox/pfsmnt/PPSA99420-app0"));
+    __wrap_stat("/app0x/a", &s); assert(!strcmp(seen, "/app0x/a"));
+    __wrap_fopen("/data/homebrew/x", "r"); assert(!strcmp(seen, "/data/homebrew/x"));
+    assert(!strcmp(__wrap_realpath("/app0/assets/java17", out), "/app0/assets/java17"));
+    assert(!strcmp(seen, "/mnt/sandbox/pfsmnt/PPSA99420-app0/assets/java17"));
+    assert(!strcmp(__wrap_realpath("/data/x", out), "/data/x"));
+    assert(kodi_java_path(NULL, out, sizeof(out)) == NULL);
+    puts("paths ok");
+    return 0;
+}
