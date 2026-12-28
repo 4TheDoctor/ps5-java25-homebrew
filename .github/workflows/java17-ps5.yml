@@ -83,8 +83,11 @@ jobs:
 
       - name: Prepare the PS5 SDK and packaging tools
         run: |
-          mkdir -p .tools/native-sdk
-          python3 tools/package_native.py --source java25/probe/main.cpp --param java25/probe/param.json
+          # The renderer has since gained an optional hook that this small app does not define.
+          mkdir -p build
+          echo '--defsym=ps5DemoPresentationTargetHz=0' > build/no-refresh-hook.rsp
+          python3 tools/package_native.py --source java25/probe/main.cpp --param java25/probe/param.json \
+            --extra-link-response build/no-refresh-hook.rsp
 
       - name: Build Java 17
         if: ${{ steps.java.outputs.cache-hit != 'true' }}
