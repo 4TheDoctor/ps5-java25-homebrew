@@ -70,8 +70,21 @@ jobs:
             Development/build/java-lts/17
           key: java17-ps5-linux-v1-${{ hashFiles('Development/java25/lts/upstream.json', 'Development/java25/lts/17/patches/*', 'Development/tools/java_lts.py', 'Development/tools/java25_cc.py') }}
 
+      # package_native.py clones this from an account that no longer exists. Another copy holds the
+      # same commit; the tool still checks that the revision is the one it pins.
+      - name: Fetch the native app tools
+        run: |
+          [[ -d .tools/native-app ]] && exit 0
+          revision="$(sed -n 's/^REVISION = "\(.*\)"$/\1/p' tools/package_native.py)"
+          git init -q .tools/native-app
+          git -C .tools/native-app fetch -q --depth 1 https://github.com/drakmor/ps5-native-app-boilerplate.git "$revision"
+          git -C .tools/native-app checkout -q --detach FETCH_HEAD
+          git -C .tools/native-app rev-parse HEAD
+
       - name: Prepare the PS5 SDK and packaging tools
-        run: python3 tools/package_native.py --source java25/probe/main.cpp --param java25/probe/param.json
+        run: |
+          mkdir -p .tools/native-sdk
+          python3 tools/package_native.py --source java25/probe/main.cpp --param java25/probe/param.json
 
       - name: Build Java 17
         if: ${{ steps.java.outputs.cache-hit != 'true' }}
