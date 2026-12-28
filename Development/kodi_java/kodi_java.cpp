@@ -10,6 +10,7 @@
 
 extern "C" void kodi_java_set_app_folder(const char *folder);
 extern "C" const char *kodi_java_path(const char *path, char *out, size_t size);
+extern "C" int kodi_java_check_console(void (*log)(const char *));
 extern "C" int kodi_java_option(const char *text, char *out, size_t size);
 extern "C" void *__dlsym(void *handle, const char *name);
 
@@ -85,6 +86,7 @@ jint create(JavaVM **vm, void **env, void *raw) {
     JavaVMInitArgs args = *given;
     args.options = options;
     args.nOptions = n;
+    kodi_java_check_console(say);
     pthread_once(&constructors, run_constructors);
     return JNI_CreateJavaVM(vm, env, &args);
 }

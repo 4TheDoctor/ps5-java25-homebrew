@@ -174,6 +174,8 @@ void draw(Canvas &c) noexcept {
 } // namespace
 
 /* Called by libbluray while it prepares Java's options. The strings are freed by the caller. */
+extern "C" int kodi_java_check_console(void (*log)(const char *));
+
 extern "C" int bdj_host_options(JavaVMOption *option, int max) {
     int n = 0;
     option[n].optionString = strdup("vfprintf");
@@ -199,7 +201,8 @@ int main() {
     char path[128];
     std::snprintf(path, sizeof(path), "%s/report.log", kData);
     logfile = std::fopen(path, "w");
-    write_log("== Blu-ray Java menu test 01.000.004");
+    write_log("== Blu-ray Java menu test 01.000.005");
+    note("== functions Java asks for that this console lacks: %d", kodi_java_check_console(write_log));
     for (const char *folder : {"saved", "cache"}) {
         std::snprintf(path, sizeof(path), "%s/%s", kData, folder);
         mkdir(path, 0777);

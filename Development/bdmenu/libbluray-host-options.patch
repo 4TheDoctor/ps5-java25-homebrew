@@ -7,7 +7,7 @@
 +#ifdef BDJ_HOST_OPTIONS
 +    /* The application adds what its own Java needs. Strings are freed below. */
 +    extern int bdj_host_options(JavaVMOption *option, int max);
-+    n += bdj_host_options(option + n, 16);
++    n += bdj_host_options(option + n, 24);
 +#endif
 +
  #ifdef _WIN32

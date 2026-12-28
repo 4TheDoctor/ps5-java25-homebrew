@@ -11,3 +11,4 @@
 -Duser.timezone=UTC
 -Djava.io.tmpdir=/download0/bdmenu
 -Duser.home=/download0/bdmenu
+-XX:ErrorFile=/download0/bdmenu/hs_err.log

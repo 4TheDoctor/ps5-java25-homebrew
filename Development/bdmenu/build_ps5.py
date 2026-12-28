@@ -93,6 +93,8 @@ def main():
     heap = work / 'heap.o'
     run(llvm / 'bin/clang', *target_flags(), '-O2', '-fPIC', '-DPS5_SHARED_HEAP_MIB=512',
         '-c', ROOT / 'kodi_java/shared_heap.c', '-o', heap)
+    console = work / 'console.o'
+    run(llvm / 'bin/clang', *target_flags(), '-O2', '-fPIC', '-c', ROOT / 'kodi_java/console.c', '-o', console)
     jars = work / 'jars'
     jars.mkdir(exist_ok=True)
     for jar in bluray.glob('*.jar'):
@@ -100,7 +102,7 @@ def main():
     natives = desktop_natives(llvm, a.lld, work / 'desktop')
     run(sys.executable, ROOT / 'tools/package_java_lts_probe.py', '--major', '17', '--llvm-home', llvm, '--lld', a.lld,
         '--boot-jdk', a.boot_jdk, '--work-dir', work / 'package', '--image-dir', a.image_dir, '--probe-dir', HERE / 'ps5',
-        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined, '--link-object', heap,
+        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined, '--link-object', heap, '--link-object', console,
         *['--wrap=' + name for name in HEAP_CALLS],
         *[v for name, obj in natives.items() for v in ('--library', name + '=' + str(obj))], cwd=ROOT)
     print(json.dumps({'package': 'dist/PPSA99876.zip'}))
