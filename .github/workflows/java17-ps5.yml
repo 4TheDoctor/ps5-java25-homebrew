@@ -151,6 +151,21 @@ jobs:
             Development/build/bdmenu/package/package-audit.json
             Development/build/bdmenu/package/*-symbols.elf
 
+      - name: Collect the pieces Java was linked from
+        run: |
+          python3 bdmenu/collect_link_kit.py --response build/bdmenu/package/link.rsp --sdk .tools/native-sdk/ps5-payload-sdk \
+            --jni .tools/java17/openjdk/build/ps5-bootstrap/support/modules_include/java.base --output build/link-kit
+          tar -C build -cf - link-kit | zstd -T0 -10 -q -o build/link-kit.tar.zst
+          ls -l build/link-kit.tar.zst
+
+      - name: Upload the pieces Java was linked from
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java17-link-kit
+          if-no-files-found: error
+          compression-level: 0
+          path: Development/build/link-kit.tar.zst
+
       - name: Show the end of the logs
         if: ${{ failure() }}
         run: |
