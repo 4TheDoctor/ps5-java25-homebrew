@@ -3,13 +3,19 @@
  * folder has another name. Every call that takes a path comes through here (linked with --wrap), and a path
  * in /app0 is changed to the real one. */
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+
+#ifndef HOST_TEST
+void kodi_java_note(const char *text, int error);
+#endif
 
 static char app_folder[512] = "/app0";
 
@@ -82,12 +88,27 @@ int __wrap_access(const char *path, int mode) { REAL; return __real_access(path,
 int __wrap_statvfs(const char *path, struct statvfs *out) { REAL; return __real_statvfs(path, out); }
 FILE *__wrap_fopen(const char *path, const char *mode) { REAL; return __real_fopen(path, mode); }
 DIR *__wrap_opendir(const char *path) { REAL; return __real_opendir(path); }
+/* The console may refuse to follow a path that is there. Without it, Java opens no jar. */
+static char *as_it_is(const char *asked, const char *path, char *out)
+{
+    const int error = errno;
+    struct stat info;
+    if (*asked != '/' || strlen(asked) >= 1024 || strstr(asked, "/.") || strstr(asked, "//") ||
+        __real_stat(path, &info)) {
+        errno = error;
+        return NULL;
+    }
+    kodi_java_note("realpath refused, using the path as it is", error);
+    return out ? strcpy(out, asked) : strdup(asked);
+}
+
 /* The answer goes back with the name Java knows, because it compares it with its own folders. */
 char *__wrap_realpath(const char *path, char *out)
 {
     const char *asked = path;
     REAL;
     char *result = __real_realpath(path, out);
+    if (!result && errno != ENOENT) return as_it_is(asked, path, out);
     if (result && path != asked && strlen(result) >= strlen(app_folder) &&
         !strncmp(result, app_folder, strlen(app_folder))) {
         const size_t folder = strlen(app_folder);

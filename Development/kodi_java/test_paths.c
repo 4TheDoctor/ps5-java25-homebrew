@@ -1,6 +1,9 @@
 /* cc -Wl,... is not needed here: the real calls are replaced by ones that remember the path. */
 #include <assert.h>
+#include <errno.h>
 #include <stdlib.h>
+#define HOST_TEST 1
+static void kodi_java_note(const char *text, int error) { (void)text; (void)error; }
 #include "paths.c"
 static char seen[1024];
 int __real_open(const char *p, int f, ...) { (void)f; strcpy(seen, p); return 3; }
@@ -11,7 +14,8 @@ int __real_access(const char *p, int m) { (void)m; strcpy(seen, p); return 0; }
 int __real_statvfs(const char *p, struct statvfs *s) { (void)s; strcpy(seen, p); return 0; }
 FILE *__real_fopen(const char *p, const char *m) { (void)m; strcpy(seen, p); return NULL; }
 DIR *__real_opendir(const char *p) { strcpy(seen, p); return NULL; }
-char *__real_realpath(const char *p, char *o) { strcpy(seen, p); if (!o) o = malloc(1024); return strcpy(o, p); }
+static int refuse;
+char *__real_realpath(const char *p, char *o) { strcpy(seen, p); if (refuse) { errno = refuse; return NULL; } if (!o) o = malloc(1024); return strcpy(o, p); }
 int main(void)
 {
     char out[1024];
@@ -28,6 +32,13 @@ int main(void)
     assert(!strcmp(seen, "/mnt/sandbox/pfsmnt/PPSA99420-app0/assets/java17"));
     assert(!strcmp(__wrap_realpath("/data/x", out), "/data/x"));
     assert(kodi_java_path(NULL, out, sizeof(out)) == NULL);
+    /* The console may refuse to follow a path that is there. */
+    refuse = EPERM;
+    assert(!strcmp(__wrap_realpath("/app0/extra/a.jar", out), "/app0/extra/a.jar"));
+    assert(!__wrap_realpath("/app0/../a.jar", out) && errno == EPERM);
+    refuse = ENOENT;
+    assert(!__wrap_realpath("/app0/none", out) && errno == ENOENT);
+    refuse = 0;
     /* Options written with the real folder reach Java with the name it knows. */
     kodi_java_option("--patch-module=java.base=/mnt/sandbox/pfsmnt/PPSA99420-app0/a.jar:"
                      "/mnt/sandbox/pfsmnt/PPSA99420-app0/b.jar", out, sizeof(out));

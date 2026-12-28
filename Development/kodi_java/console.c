@@ -3,9 +3,45 @@
  * and the first call jumps to a random address. */
 #include <errno.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+static void (*tell)(const char *);
+
+/* The same trouble can come back for every file: the first few times are enough. */
+void kodi_java_note(const char *text, int error)
+{
+    static int said;
+    char line[160];
+    if (!tell || __atomic_fetch_add(&said, 1, __ATOMIC_RELAXED) >= 12) return;
+    snprintf(line, sizeof(line), "%s (error %d)", text, error);
+    tell(line);
+}
+
+/* Java maps the index of a jar into memory. When the console refuses, read it instead. */
+void *__real_mmap(void *address, size_t size, int protection, int flags, int fd, off_t offset);
+void *__wrap_mmap(void *address, size_t size, int protection, int flags, int fd, off_t offset)
+{
+    void *memory = __real_mmap(address, size, protection, flags, fd, offset);
+    if (memory != MAP_FAILED || fd < 0 || (flags & (MAP_ANON | MAP_FIXED)) || protection != PROT_READ) return memory;
+    const int error = errno;
+    memory = __real_mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    size_t done = 0;
+    while (memory != MAP_FAILED && done < size) {
+        const ssize_t n = pread(fd, (char *)memory + done, size - done, offset + (off_t)done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) { munmap(memory, size); memory = MAP_FAILED; }
+        if (n <= 0) break; /* past the end of the file a mapping has zeros too */
+        done += (size_t)n;
+    }
+    kodi_java_note("mmap refused a file, reading it instead", error);
+    if (memory == MAP_FAILED) errno = error;
+    return memory;
+}
 
 /* Java compares this with its user.dir, which this port sets to /app0. */
 char *getcwd(char *buf, size_t size)
@@ -39,7 +75,7 @@ static int check_imports(const imported *list, size_t count, int (*mapped)(const
 }
 
 #ifndef HOST_TEST
-int sceKernelVirtualQuery(const void *address, int flags, void *info, size_t size);
+int sceKernelQueryMemoryProtection(void *address, void **start, void **end, uint32_t *protection);
 
 #define IMPORT(name) extern char import_##name[] __asm__(#name);
 #include "imports.inc"
@@ -52,13 +88,15 @@ static const imported imports[] = {
 
 static int is_mapped(const void *address)
 {
-    char info[256];
-    return !sceKernelVirtualQuery(address, 0, info, 72);
+    void *start, *end;
+    uint32_t protection;
+    return !sceKernelQueryMemoryProtection((void *)address, &start, &end, &protection);
 }
 
 /* Logs the functions that Java needs and the console lacks. Returns how many there are. */
 int kodi_java_check_console(void (*log)(const char *))
 {
+    tell = log;
     return check_imports(imports, sizeof(imports) / sizeof(imports[0]), is_mapped, log);
 }
 #endif

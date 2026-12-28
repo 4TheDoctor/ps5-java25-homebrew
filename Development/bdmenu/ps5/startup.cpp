@@ -201,7 +201,10 @@ int main() {
     char path[128];
     std::snprintf(path, sizeof(path), "%s/report.log", kData);
     logfile = std::fopen(path, "w");
-    write_log("== Blu-ray Java menu test 01.000.005");
+    if (logfile) { dup2(fileno(logfile), 1); dup2(fileno(logfile), 2); } /* System.out and System.err */
+    std::snprintf(path, sizeof(path), "%s/hs_err.log", kData);
+    unlink(path);
+    write_log("== Blu-ray Java menu test 01.000.006");
     note("== functions Java asks for that this console lacks: %d", kodi_java_check_console(write_log));
     for (const char *folder : {"saved", "cache"}) {
         std::snprintf(path, sizeof(path), "%s/%s", kData, folder);

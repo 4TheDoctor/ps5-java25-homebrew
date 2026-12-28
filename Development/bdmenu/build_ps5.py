@@ -11,6 +11,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SDK = ROOT / '.tools/native-sdk/ps5-payload-sdk'
+CONSOLE_CALLS = ['mmap']
+PATH_CALLS = 'open _open stat lstat access statvfs fopen opendir realpath'.split()
 HEAP_CALLS = 'malloc calloc realloc free posix_memalign malloc_usable_size aligned_alloc memalign reallocf'.split()
 JAVA = ROOT / '.tools/java17/openjdk'
 # Classes whose initIDs only exist in the desktop libraries, which a console has no use for.
@@ -95,6 +97,8 @@ def main():
         '-c', ROOT / 'kodi_java/shared_heap.c', '-o', heap)
     console = work / 'console.o'
     run(llvm / 'bin/clang', *target_flags(), '-O2', '-fPIC', '-c', ROOT / 'kodi_java/console.c', '-o', console)
+    paths = work / 'paths.o'
+    run(llvm / 'bin/clang', *target_flags(), '-O2', '-fPIC', '-c', ROOT / 'kodi_java/paths.c', '-o', paths)
     jars = work / 'jars'
     jars.mkdir(exist_ok=True)
     for jar in bluray.glob('*.jar'):
@@ -102,8 +106,8 @@ def main():
     natives = desktop_natives(llvm, a.lld, work / 'desktop')
     run(sys.executable, ROOT / 'tools/package_java_lts_probe.py', '--major', '17', '--llvm-home', llvm, '--lld', a.lld,
         '--boot-jdk', a.boot_jdk, '--work-dir', work / 'package', '--image-dir', a.image_dir, '--probe-dir', HERE / 'ps5',
-        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined, '--link-object', heap, '--link-object', console,
-        *['--wrap=' + name for name in HEAP_CALLS],
+        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined, '--link-object', heap, '--link-object', console, '--link-object', paths,
+        *['--wrap=' + name for name in [*HEAP_CALLS, *CONSOLE_CALLS, *PATH_CALLS]],
         *[v for name, obj in natives.items() for v in ('--library', name + '=' + str(obj))], cwd=ROOT)
     print(json.dumps({'package': 'dist/PPSA99876.zip'}))
 

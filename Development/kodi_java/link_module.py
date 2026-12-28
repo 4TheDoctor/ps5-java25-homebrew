@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 MODULE = 'libkodi-java'
 SYSTEM = {'libkernel': 0x101, 'libSceLibcInternal': 0x101, 'libSceNet': 0x101}
 PATH_CALLS = 'open _open stat lstat access statvfs fopen opendir realpath'.split()
+CONSOLE_CALLS = ['mmap']
 HEAP_CALLS = 'malloc calloc realloc free posix_memalign malloc_usable_size aligned_alloc memalign reallocf'.split()
 HEAP_MIB = 128
 EXPORTS = ('kodi_java_configure', 'kodi_java_symbol')
@@ -102,7 +103,7 @@ def main():
     kept = []
     for line in (kit / 'link.rsp').read_text().splitlines():
         argument = json.loads(line)
-        if argument.endswith(('-libbluray.o', '-heap.o', '-console.o')):
+        if argument.endswith(('-libbluray.o', '-heap.o', '-console.o', '-paths.o')):
             continue  # Kodi has its own libbluray, and the module a smaller heap
         kept.append(argument if argument.startswith('-') else str(kit / argument))
     linked = out / (MODULE + '.linked.so')
@@ -110,7 +111,7 @@ def main():
         '-Bsymbolic', '--no-undefined', '--no-dependent-libraries', '--hash-style=sysv', '--eh-frame-hdr', '-z', 'now', '-z', 'max-page-size=0x4000',
         '-init', 'module_start', '-fini', 'module_stop', '-Map', out / 'module.map', '-o', linked,
         out / 'crt.o', out / 'kodi_java.o', out / 'paths.o', out / 'heap.o', out / 'console.o',
-        *['--wrap=' + c for c in PATH_CALLS + HEAP_CALLS], *kept,
+        *['--wrap=' + c for c in PATH_CALLS + CONSOLE_CALLS + HEAP_CALLS], *kept,
         '--as-needed', *[kit / 'sdk/lib' / (name + '.so') for name in SYSTEM])
 
     source = linked.read_bytes()
