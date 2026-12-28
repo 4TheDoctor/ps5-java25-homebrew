@@ -26,6 +26,7 @@ def main():
     p.add_argument('--extra-assets', type=Path, help='Explicit extra JAR directory, local test only')
     p.add_argument('--imageio', action='store_true', help='Java 17 consumer probe only: headless raster and LCMS')
     p.add_argument('--management', action='store_true')
+    p.add_argument('--wrap', action='append', default=[], help='Send every call to this function to __wrap_NAME, which a --link-object defines')
     p.add_argument('--nio-root', action='append', default=[], help='Explicit consumer storage directory for descriptor-based NIO canonicalization')
     p.add_argument('--library', action='append', default=[])
     p.add_argument('--link-object', action='append', type=Path, default=[])
@@ -179,6 +180,7 @@ def main():
     links = json.loads((resident / 'link-inputs.json').read_text())
     args = ['--defsym=__cxa_thread_atexit_impl=' + (a.thread_atexit_provider or '0'),
             '--defsym=collector_func_load=0', '--defsym=kernel_mprotect=0']
+    args += ['--wrap=' + name for name in a.wrap]
     args += ['-L' + str(sdk / 'target/lib'), *links, *[str(p.resolve()) for p in a.link_object],
              *compiler_tls, str(libc)]
     args += [str(sdk / 'target/lib' / name) for name in ('libpthread.a', 'libc++.a', 'libc++abi.a', 'libunwind.a')]

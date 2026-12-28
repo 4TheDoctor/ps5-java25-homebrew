@@ -11,6 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SDK = ROOT / '.tools/native-sdk/ps5-payload-sdk'
+HEAP_CALLS = 'malloc calloc realloc free posix_memalign malloc_usable_size aligned_alloc memalign reallocf'.split()
 JAVA = ROOT / '.tools/java17/openjdk'
 # Classes whose initIDs only exist in the desktop libraries, which a console has no use for.
 IDS = '''java_awt: AWTEvent Button Checkbox CheckboxMenuItem Choice Color Component Container Cursor Dialog Dimension Event
@@ -89,6 +90,9 @@ def main():
         '--cc', llvm / 'bin/clang', *['--flag=' + f for f in [*target_flags(), '-DBDJ_HOST_OPTIONS']])
     joined = work / 'libbluray.o'
     run(a.lld, '-r', *(bluray / 'objects.txt').read_text().split(), '-o', joined)
+    heap = work / 'heap.o'
+    run(llvm / 'bin/clang', *target_flags(), '-O2', '-fPIC', '-DPS5_SHARED_HEAP_MIB=512',
+        '-c', ROOT / 'kodi_java/shared_heap.c', '-o', heap)
     jars = work / 'jars'
     jars.mkdir(exist_ok=True)
     for jar in bluray.glob('*.jar'):
@@ -96,7 +100,8 @@ def main():
     natives = desktop_natives(llvm, a.lld, work / 'desktop')
     run(sys.executable, ROOT / 'tools/package_java_lts_probe.py', '--major', '17', '--llvm-home', llvm, '--lld', a.lld,
         '--boot-jdk', a.boot_jdk, '--work-dir', work / 'package', '--image-dir', a.image_dir, '--probe-dir', HERE / 'ps5',
-        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined,
+        '--extra-assets', jars, '--compiler-tls', '--nio-root', '/download0/bdmenu', '--nio-root', '/data/homebrew/kodi-psmc', '--link-object', joined, '--link-object', heap,
+        *['--wrap=' + name for name in HEAP_CALLS],
         *[v for name, obj in natives.items() for v in ('--library', name + '=' + str(obj))], cwd=ROOT)
     print(json.dumps({'package': 'dist/PPSA99876.zip'}))
 

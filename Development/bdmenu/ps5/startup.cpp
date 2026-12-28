@@ -199,7 +199,7 @@ int main() {
     char path[128];
     std::snprintf(path, sizeof(path), "%s/report.log", kData);
     logfile = std::fopen(path, "w");
-    write_log("== Blu-ray Java menu test 01.000.003");
+    write_log("== Blu-ray Java menu test 01.000.004");
     for (const char *folder : {"saved", "cache"}) {
         std::snprintf(path, sizeof(path), "%s/%s", kData, folder);
         mkdir(path, 0777);

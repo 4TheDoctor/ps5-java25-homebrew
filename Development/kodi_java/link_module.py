@@ -17,6 +17,8 @@ HERE = Path(__file__).resolve().parent
 MODULE = 'libkodi-java'
 SYSTEM = {'libkernel': 0x101, 'libSceLibcInternal': 0x101, 'libSceNet': 0x101}
 PATH_CALLS = 'open _open stat lstat access statvfs fopen opendir realpath'.split()
+HEAP_CALLS = 'malloc calloc realloc free posix_memalign malloc_usable_size aligned_alloc memalign reallocf'.split()
+HEAP_MIB = 128
 EXPORTS = ('kodi_java_configure', 'kodi_java_symbol')
 
 
@@ -87,6 +89,7 @@ def main():
     system = ['-isystem', kit / 'sdk/include']
     jni = ['-I', kit / 'jni', '-I', kit / 'jni/freebsd']
     run(a.llvm / 'clang', *target, *system, '-c', HERE / 'paths.c', '-o', out / 'paths.o')
+    run(a.llvm / 'clang', *target, *system, f'-DPS5_SHARED_HEAP_MIB={HEAP_MIB}', '-c', HERE / 'shared_heap.c', '-o', out / 'heap.o')
     run(a.llvm / 'clang++', *target, *cxx, *system, *jni, '-fno-exceptions', '-fno-rtti',
         '-c', HERE / 'kodi_java.cpp', '-o', out / 'kodi_java.o')
     # Kodi's own launcher gives this file the constructor tables its start-up code reads.
@@ -98,14 +101,15 @@ def main():
     kept = []
     for line in (kit / 'link.rsp').read_text().splitlines():
         argument = json.loads(line)
-        if argument.endswith('-libbluray.o'):
-            continue  # Kodi has its own
+        if argument.endswith(('-libbluray.o', '-heap.o')):
+            continue  # Kodi has its own libbluray, and the module a smaller heap
         kept.append(argument if argument.startswith('-') else str(kit / argument))
     linked = out / (MODULE + '.linked.so')
     run(a.lld, '-shared', '-soname', MODULE + '.sprx', '-T', out / 'module.ld', '--version-script', out / 'exports.map',
         '-Bsymbolic', '--no-undefined', '--no-dependent-libraries', '--hash-style=sysv', '--eh-frame-hdr', '-z', 'now', '-z', 'max-page-size=0x4000',
         '-init', 'module_start', '-fini', 'module_stop', '-Map', out / 'module.map', '-o', linked,
-        out / 'crt.o', out / 'kodi_java.o', out / 'paths.o', *['--wrap=' + c for c in PATH_CALLS], *kept,
+        out / 'crt.o', out / 'kodi_java.o', out / 'paths.o', out / 'heap.o',
+        *['--wrap=' + c for c in PATH_CALLS + HEAP_CALLS], *kept,
         '--as-needed', *[kit / 'sdk/lib' / (name + '.so') for name in SYSTEM])
 
     source = linked.read_bytes()
