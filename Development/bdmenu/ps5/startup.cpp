@@ -23,6 +23,8 @@ extern "C" unsigned ps5DemoPresentationTargetHz() noexcept { return 60; }
 /* The VM can report its thread stacks; this app has no use for them. */
 extern "C" void ps5_lts_observe_worker_stack(const void *, size_t) {}
 
+extern "C" void kodi_java_memory(const char *when, void (*log)(const char *));
+
 namespace {
 using ps5::demo::Canvas;
 
@@ -176,7 +178,6 @@ void draw(Canvas &c) noexcept {
 } // namespace
 
 /* Called by libbluray while it prepares Java's options. The strings are freed by the caller. */
-extern "C" void kodi_java_memory(const char *when, void (*log)(const char *));
 extern "C" int kodi_java_check_console(void (*log)(const char *));
 
 extern "C" int bdj_host_options(JavaVMOption *option, int max) {
