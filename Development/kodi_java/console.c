@@ -27,6 +27,13 @@ void *__real_mmap(void *address, size_t size, int protection, int flags, int fd,
 void *__wrap_mmap(void *address, size_t size, int protection, int flags, int fd, off_t offset)
 {
     void *memory = __real_mmap(address, size, protection, flags, fd, offset);
+    if (memory == MAP_FAILED && fd < 0) {
+        const int none = errno;
+        char line[96];
+        snprintf(line, sizeof(line), "no memory for a block of %zu KB", size / 1024);
+        kodi_java_note(line, none);
+        errno = none;
+    }
     if (memory != MAP_FAILED || fd < 0 || (flags & (MAP_ANON | MAP_FIXED)) || protection != PROT_READ) return memory;
     const int error = errno;
     memory = __real_mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -91,6 +98,25 @@ static int is_mapped(const void *address)
     void *start, *end;
     uint32_t protection;
     return !sceKernelQueryMemoryProtection((void *)address, &start, &end, &protection);
+}
+
+int sceKernelConfiguredFlexibleMemorySize(size_t *size);
+int sceKernelAvailableFlexibleMemorySize(size_t *size);
+int64_t sceKernelGetDirectMemorySize(void);
+int sceKernelAvailableDirectMemorySize(int64_t start, int64_t end, size_t alignment, int64_t *found, size_t *size);
+
+/* Thread stacks and most of Java's own blocks come from the small memory; heaps from the large one. */
+void kodi_java_memory(const char *when, void (*log)(const char *))
+{
+    size_t all = 0, small = 0, large = 0;
+    int64_t at = 0;
+    char line[160];
+    sceKernelConfiguredFlexibleMemorySize(&all);
+    sceKernelAvailableFlexibleMemorySize(&small);
+    sceKernelAvailableDirectMemorySize(0, sceKernelGetDirectMemorySize(), 0x4000, &at, &large);
+    snprintf(line, sizeof(line), "memory free %s: small %zu of %zu MB, large %zu MB in one piece", when,
+             small >> 20, all >> 20, large >> 20);
+    log(line);
 }
 
 /* Logs the functions that Java needs and the console lacks. Returns how many there are. */

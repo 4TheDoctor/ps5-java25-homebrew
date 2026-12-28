@@ -98,7 +98,8 @@ static char *as_it_is(const char *asked, const char *path, char *out)
         errno = error;
         return NULL;
     }
-    kodi_java_note("realpath refused, using the path as it is", error);
+    static int said;
+    if (!said++) kodi_java_note("realpath refused, using paths as they are", error);
     return out ? strcpy(out, asked) : strdup(asked);
 }
 

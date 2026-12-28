@@ -10,6 +10,7 @@
 
 extern "C" void kodi_java_set_app_folder(const char *folder);
 extern "C" const char *kodi_java_path(const char *path, char *out, size_t size);
+extern "C" void kodi_java_memory(const char *when, void (*log)(const char *));
 extern "C" int kodi_java_check_console(void (*log)(const char *));
 extern "C" int kodi_java_option(const char *text, char *out, size_t size);
 extern "C" void *__dlsym(void *handle, const char *name);
@@ -88,7 +89,10 @@ jint create(JavaVM **vm, void **env, void *raw) {
     args.nOptions = n;
     kodi_java_check_console(say);
     pthread_once(&constructors, run_constructors);
-    return JNI_CreateJavaVM(vm, env, &args);
+    kodi_java_memory("before Java", say);
+    const jint result = JNI_CreateJavaVM(vm, env, &args);
+    kodi_java_memory("with Java", say);
+    return result;
 }
 } // namespace
 

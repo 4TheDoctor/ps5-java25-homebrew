@@ -92,6 +92,7 @@ def main():
     run(a.llvm / 'clang', *target, *system, '-c', HERE / 'paths.c', '-o', out / 'paths.o')
     run(a.llvm / 'clang', *target, *system, f'-DPS5_SHARED_HEAP_MIB={HEAP_MIB}', '-c', HERE / 'shared_heap.c', '-o', out / 'heap.o')
     run(a.llvm / 'clang', *target, *system, '-c', HERE / 'console.c', '-o', out / 'console.o')
+    run(a.llvm / 'clang', *target, *system, '-c', HERE / 'threads.c', '-o', out / 'threads.o')
     run(a.llvm / 'clang++', *target, *cxx, *system, *jni, '-fno-exceptions', '-fno-rtti',
         '-c', HERE / 'kodi_java.cpp', '-o', out / 'kodi_java.o')
     # Kodi's own launcher gives this file the constructor tables its start-up code reads.
@@ -103,14 +104,14 @@ def main():
     kept = []
     for line in (kit / 'link.rsp').read_text().splitlines():
         argument = json.loads(line)
-        if argument.endswith(('-libbluray.o', '-heap.o', '-console.o', '-paths.o')):
+        if argument.endswith(('-libbluray.o', '-heap.o', '-console.o', '-paths.o', '-threads.o')):
             continue  # Kodi has its own libbluray, and the module a smaller heap
         kept.append(argument if argument.startswith('-') else str(kit / argument))
     linked = out / (MODULE + '.linked.so')
     run(a.lld, '-shared', '-soname', MODULE + '.sprx', '-T', out / 'module.ld', '--version-script', out / 'exports.map',
         '-Bsymbolic', '--no-undefined', '--no-dependent-libraries', '--hash-style=sysv', '--eh-frame-hdr', '-z', 'now', '-z', 'max-page-size=0x4000',
         '-init', 'module_start', '-fini', 'module_stop', '-Map', out / 'module.map', '-o', linked,
-        out / 'crt.o', out / 'kodi_java.o', out / 'paths.o', out / 'heap.o', out / 'console.o',
+        out / 'crt.o', out / 'kodi_java.o', out / 'paths.o', out / 'heap.o', out / 'console.o', out / 'threads.o',
         *['--wrap=' + c for c in PATH_CALLS + CONSOLE_CALLS + HEAP_CALLS], *kept,
         '--as-needed', *[kit / 'sdk/lib' / (name + '.so') for name in SYSTEM])
 

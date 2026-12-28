@@ -98,6 +98,7 @@ void *play(void *) {
     began = seconds();
     const int opened = bdmenu_open(&config);
     note("== open: %d after %.2f s", opened, seconds() - began);
+    kodi_java_memory("with the disc open", write_log);
     if (opened) { state = opened; return nullptr; }
     state = 1;
     began = seconds();
@@ -113,6 +114,7 @@ void *play(void *) {
             changed = at;
         } else if (changed > 0 && at - changed > 0.7 && saved < 20) {
             save_picture(++saved, at);
+            kodi_java_memory("with this picture", write_log);
             changed = 0;
         }
         unsigned key = queued_key.exchange(~0u);
@@ -174,6 +176,7 @@ void draw(Canvas &c) noexcept {
 } // namespace
 
 /* Called by libbluray while it prepares Java's options. The strings are freed by the caller. */
+extern "C" void kodi_java_memory(const char *when, void (*log)(const char *));
 extern "C" int kodi_java_check_console(void (*log)(const char *));
 
 extern "C" int bdj_host_options(JavaVMOption *option, int max) {
@@ -204,8 +207,9 @@ int main() {
     if (logfile) { dup2(fileno(logfile), 1); dup2(fileno(logfile), 2); } /* System.out and System.err */
     std::snprintf(path, sizeof(path), "%s/hs_err.log", kData);
     unlink(path);
-    write_log("== Blu-ray Java menu test 01.000.006");
+    write_log("== Blu-ray Java menu test 01.000.007");
     note("== functions Java asks for that this console lacks: %d", kodi_java_check_console(write_log));
+    kodi_java_memory("at the start", write_log);
     for (const char *folder : {"saved", "cache"}) {
         std::snprintf(path, sizeof(path), "%s/%s", kData, folder);
         mkdir(path, 0777);
