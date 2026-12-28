@@ -93,9 +93,12 @@ static char *as_it_is(const char *asked, const char *path, char *out)
 {
     const int error = errno;
     struct stat info;
-    if (*asked != '/' || strlen(asked) >= 1024 || strstr(asked, "/.") || strstr(asked, "//") ||
-        __real_stat(path, &info)) {
+    if (*asked != '/' || strlen(asked) >= 1024 || strstr(asked, "/.") || strstr(asked, "//")) {
         errno = error;
+        return NULL;
+    }
+    if (__real_stat(path, &info)) {
+        if (errno != ENOENT && errno != ENOTDIR) errno = error;
         return NULL;
     }
     static int said;

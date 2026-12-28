@@ -8,7 +8,8 @@ static void kodi_java_note(const char *text, int error) { (void)text; (void)erro
 static char seen[1024];
 int __real_open(const char *p, int f, ...) { (void)f; strcpy(seen, p); return 3; }
 int __real__open(const char *p, int f, ...) { (void)f; strcpy(seen, p); return 3; }
-int __real_stat(const char *p, struct stat *s) { (void)s; strcpy(seen, p); return 0; }
+static int gone;
+int __real_stat(const char *p, struct stat *s) { (void)s; strcpy(seen, p); if (gone) { errno = ENOENT; return -1; } return 0; }
 int __real_lstat(const char *p, struct stat *s) { (void)s; strcpy(seen, p); return 0; }
 int __real_access(const char *p, int m) { (void)m; strcpy(seen, p); return 0; }
 int __real_statvfs(const char *p, struct statvfs *s) { (void)s; strcpy(seen, p); return 0; }
@@ -36,6 +37,11 @@ int main(void)
     refuse = EPERM;
     assert(!strcmp(__wrap_realpath("/app0/extra/a.jar", out), "/app0/extra/a.jar"));
     assert(!__wrap_realpath("/app0/../a.jar", out) && errno == EPERM);
+    /* It refuses one that is not there with the same error. Java must hear that it is not there, */
+    /* or it takes a question about a missing file for a failure. */
+    gone = 1;
+    assert(!__wrap_realpath("/app0/none.class", out) && errno == ENOENT);
+    gone = 0;
     refuse = ENOENT;
     assert(!__wrap_realpath("/app0/none", out) && errno == ENOENT);
     refuse = 0;
